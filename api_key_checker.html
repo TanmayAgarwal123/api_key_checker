@@ -1,0 +1,149 @@
+
+<h2 class="sr-only">API key checker — test usage and credits for AI, communication, and mapping service APIs</h2>
+<style>
+@keyframes spin{to{transform:rotate(360deg)}}
+.ack-spin{display:inline-block;width:13px;height:13px;border:2px solid var(--color-border-tertiary);border-top-color:var(--color-text-secondary);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
+.ack-pitem{display:flex;align-items:center;gap:7px;padding:6px 12px;cursor:pointer;font-size:12.5px;transition:background .1s}
+.ack-pitem:hover{background:var(--color-background-primary)}
+</style>
+<div style="display:grid;grid-template-columns:196px 1fr;border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);overflow:hidden;min-height:460px;">
+  <div id="ack-sb" style="background:var(--color-background-secondary);border-right:0.5px solid var(--color-border-tertiary);overflow-y:auto;max-height:560px;"></div>
+  <div id="ack-mn" style="background:var(--color-background-primary);padding:1.25rem 1.5rem;overflow-y:auto;max-height:560px;"></div>
+</div>
+<script>
+const PROVIDERS=[
+  {id:"openai",name:"OpenAI",color:"#1D9E75",cat:"AI LLM",note:"Validates key and lists available models.",
+   async run(k){const r=await fetch("https://api.openai.com/v1/models",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();const m=d.data||[];return[{k:"Key status",v:"Valid ✓",t:"ok"},{k:"Total models",v:m.length.toString()},{k:"GPT models",v:m.filter(x=>x.id.startsWith("gpt")).length.toString()},{k:"Billing",v:"platform.openai.com/usage",t:"lnk"}];}},
+  {id:"anthropic",name:"Anthropic / Claude",color:"#D85A30",cat:"AI LLM",note:"Validates key and lists available Claude models.",
+   async run(k){const r=await fetch("https://api.anthropic.com/v1/models",{headers:{"x-api-key":k,"anthropic-version":"2023-06-01"}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();const l=d.data||[];return[{k:"Key status",v:"Valid ✓",t:"ok"},{k:"Available models",v:l.length.toString()},{k:"Latest",v:l.map(x=>x.id).slice(0,3).join(", ")+(l.length>3?"...":"")},{k:"Usage",v:"console.anthropic.com",t:"lnk"}];}},
+  {id:"deepseek",name:"DeepSeek",color:"#378ADD",cat:"AI LLM",note:"Returns account balance and credit breakdown.",
+   async run(k){const r=await fetch("https://api.deepseek.com/user/balance",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();const b=(d.balance_infos||[])[0]||{};return[{k:"Available",v:d.is_available?"Yes ✓":"No",t:d.is_available?"ok":"err"},{k:"Currency",v:b.currency||"—"},{k:"Total balance",v:b.total_balance||"—",t:"hi"},{k:"Granted",v:b.granted_balance||"—"},{k:"Topped-up",v:b.topped_up_balance||"—"}];}},
+  {id:"groq",name:"Groq",color:"#EF9F27",cat:"AI LLM",note:"Validates key and lists available models.",
+   async run(k){const r=await fetch("https://api.groq.com/openai/v1/models",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();return[{k:"Key status",v:"Valid ✓",t:"ok"},{k:"Available models",v:(d.data||[]).length.toString()},{k:"Usage",v:"console.groq.com",t:"lnk"}];}},
+  {id:"together",name:"TogetherAI",color:"#4B6BFB",cat:"AI LLM",note:"Returns user info and credit balance.",
+   async run(k){const r=await fetch("https://api.together.xyz/v1/users/me",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();return[{k:"Email",v:d.email||"—"},{k:"Credits",v:d.credits!==undefined?"$"+parseFloat(d.credits).toFixed(4):"—",t:"hi"},{k:"Organization",v:d.org_name||"—"}];}},
+  {id:"cohere",name:"Cohere",color:"#39594D",cat:"AI LLM",note:"Validates key. Full usage at dashboard.cohere.com.",
+   async run(k){const r=await fetch("https://api.cohere.com/v1/models",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();return[{k:"Key status",v:"Valid ✓",t:"ok"},{k:"Available models",v:(d.models||[]).length.toString()},{k:"Dashboard",v:"dashboard.cohere.com",t:"lnk"}];}},
+  {id:"fireworks",name:"FireworksAI",color:"#E24B4A",cat:"AI LLM",note:"Validates key by listing available models.",
+   async run(k){const r=await fetch("https://api.fireworks.ai/inference/v1/models",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();return[{k:"Key status",v:"Valid ✓",t:"ok"},{k:"Available models",v:(d.data||[]).length.toString()},{k:"Credits",v:"fireworks.ai/account",t:"lnk"}];}},
+  {id:"xai",name:"xAI (Grok)",color:"#888780",cat:"AI LLM",note:"Validates key and lists available Grok models.",
+   async run(k){const r=await fetch("https://api.x.ai/v1/models",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();return[{k:"Key status",v:"Valid ✓",t:"ok"},{k:"Available models",v:(d.data||[]).length.toString()},{k:"Models",v:(d.data||[]).map(x=>x.id).join(", ")||"—"}];}},
+  {id:"elevenlabs",name:"ElevenLabs",color:"#EF9F27",cat:"AI Voice",note:"Returns subscription plan, character usage, and voice quota.",
+   async run(k){const r=await fetch("https://api.elevenlabs.io/v1/user/subscription",{headers:{"xi-api-key":k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();const used=d.character_count||0;const lim=d.character_limit||0;const pct=lim?Math.round(used/lim*100):0;return[{k:"Plan",v:d.tier||"—",t:"badge"},{k:"Characters used",v:used.toLocaleString()},{k:"Character limit",v:lim.toLocaleString()},{k:"Remaining",v:(lim-used).toLocaleString(),t:"hi"},{k:"Usage",v:pct+"%",t:"bar",pct},{k:"Voices",v:(d.voice_count||0)+" / "+(d.voice_limit||0)},{k:"Next reset",v:d.next_character_count_reset_unix?new Date(d.next_character_count_reset_unix*1000).toLocaleDateString():"—"}];}},
+  {id:"stability",name:"Stability AI",color:"#7F77DD",cat:"AI Image",note:"Returns current credit balance and account details.",
+   async run(k){const[rB,rA]=await Promise.all([fetch("https://api.stability.ai/v1/user/balance",{headers:{"Authorization":"Bearer "+k}}),fetch("https://api.stability.ai/v1/user/account",{headers:{"Authorization":"Bearer "+k}})]);if(!rB.ok)throw new Error("HTTP "+rB.status);const bal=await rB.json();const acc=rA.ok?await rA.json():{};return[{k:"Credits",v:parseFloat(bal.credits||0).toFixed(4),t:"hi"},{k:"Username",v:(acc.profile&&acc.profile.username)||acc.username||"—"},{k:"Email",v:acc.email||"—"}];}},
+  {id:"huggingface",name:"HuggingFace",color:"#FFD21E",cat:"AI Platform",note:"Returns account info including username, type, and org memberships.",
+   async run(k){const r=await fetch("https://huggingface.co/api/whoami-v2",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();return[{k:"Username",v:d.name||"—",t:"hi"},{k:"Full name",v:d.fullname||"—"},{k:"Email",v:d.email||"—"},{k:"Account type",v:d.type||"—"},{k:"Pro",v:d.isPro?"Yes":"No"},{k:"Followers",v:(d.numFollowers||0).toLocaleString()},{k:"Organizations",v:(d.orgs||[]).map(o=>o.name).join(", ")||"None"}];}},
+  {id:"replicate",name:"Replicate",color:"#111827",cat:"AI Platform",note:"Returns account info. Billing at replicate.com/account.",
+   async run(k){const r=await fetch("https://api.replicate.com/v1/account",{headers:{"Authorization":"Token "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();return[{k:"Username",v:d.username||"—",t:"hi"},{k:"Account type",v:d.type||"—"},{k:"Billing",v:"replicate.com/account/billing",t:"lnk"}];}},
+  {id:"sendgrid",name:"SendGrid",color:"#1A82E2",cat:"Comms",note:"Returns email credit balance and reset schedule.",
+   async run(k){const r=await fetch("https://api.sendgrid.com/v3/user/credits",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();return[{k:"Credits remaining",v:(d.remain||0).toLocaleString(),t:"hi"},{k:"Total credits",v:(d.total||0).toLocaleString()},{k:"Used",v:(d.used||0).toLocaleString()},{k:"Overage",v:(d.overage||0).toLocaleString()},{k:"Next reset",v:d.next_reset||"—"}];}},
+  {id:"mailgun",name:"Mailgun",color:"#F06B20",cat:"Comms",note:"Validates key and lists registered sending domains.",
+   async run(k){const r=await fetch("https://api.mailgun.net/v3/domains",{headers:{"Authorization":"Basic "+btoa("api:"+k)}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();const it=d.items||[];return[{k:"Key status",v:"Valid ✓",t:"ok"},{k:"Domains",v:it.length.toString(),t:"hi"},{k:"Domain names",v:it.map(i=>i.name).join(", ")||"None"},{k:"Total count",v:(d.total_count||0).toString()}];}},
+  {id:"slack",name:"Slack",color:"#4A154B",cat:"Comms",note:"Returns workspace and user identity for the OAuth token.",
+   async run(k){const r=await fetch("https://slack.com/api/auth.test",{headers:{"Authorization":"Bearer "+k}});if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();if(!d.ok)throw new Error(d.error||"Auth failed");return[{k:"Workspace",v:d.team||"—",t:"hi"},{k:"User",v:d.user||"—"},{k:"Team ID",v:d.team_id||"—"},{k:"User ID",v:d.user_id||"—"},{k:"Is bot",v:d.bot_id?"Yes":"No"}];}},
+  {id:"mapbox",name:"Mapbox",color:"#4264FB",cat:"Maps",note:"Returns token details, scopes, and creation info.",
+   async run(k){let u="me";try{const p=k.split(".");if(p[1]){const pad=p[1].length%4;u=JSON.parse(atob(p[1]+"=".repeat(pad?4-pad:0))).u||"me";}}catch(e){}const r=await fetch("https://api.mapbox.com/tokens/v2/"+u+"?access_token="+k);if(!r.ok)throw new Error("HTTP "+r.status);const d=await r.json();const ts=d.tokens||[];const t=ts.find(x=>x.token===k)||ts[0]||{};return[{k:"Username",v:u!=="me"?u:"—",t:"hi"},{k:"Token note",v:t.note||"—"},{k:"Scopes",v:(t.scopes||[]).join(", ")||"—"},{k:"Created",v:t.created?new Date(t.created).toLocaleDateString():"—"},{k:"Total tokens",v:ts.length.toString()}];}}
+];
+
+const CAT_ORDER=["AI LLM","AI Voice","AI Image","AI Platform","Comms","Maps"];
+const catMap={};
+CAT_ORDER.forEach(c=>catMap[c]=[]);
+PROVIDERS.forEach(p=>(catMap[p.cat]||[]).push(p));
+
+let sel="openai",apiKeys={},results={},loading=new Set(),showK={};
+
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+
+function stColor(id){if(loading.has(id))return"#378ADD";if(!results[id])return"var(--color-border-secondary)";return results[id].error?"#E24B4A":"#1D9E75";}
+
+function renderSB(){
+  let h='<div style="padding:6px 0;">';
+  CAT_ORDER.forEach(cat=>{
+    const ps=catMap[cat]||[];
+    if(!ps.length)return;
+    h+=`<div style="font-size:10px;font-weight:500;color:var(--color-text-tertiary);padding:10px 12px 3px;letter-spacing:.07em;text-transform:uppercase;">${cat}</div>`;
+    ps.forEach(p=>{
+      const s=p.id===sel;
+      h+=`<div class="ack-pitem" onclick="selP('${p.id}')" style="color:${s?"var(--color-text-primary)":"var(--color-text-secondary)"};background:${s?"var(--color-background-primary)":"transparent"};font-weight:${s?"500":"400"};border-left:2px solid ${s?p.color:"transparent"};"><span style="width:6px;height:6px;border-radius:50%;background:${p.color};flex-shrink:0;display:inline-block;"></span><span style="flex:1;">${esc(p.name)}</span><span style="width:5px;height:5px;border-radius:50%;background:${stColor(p.id)};flex-shrink:0;"></span></div>`;
+    });
+  });
+  h+='</div>';
+  document.getElementById("ack-sb").innerHTML=h;
+}
+
+function vHtml(row,pc){
+  const v=esc(row.v);
+  if(row.t==="ok")return`<span style="font-family:var(--font-mono);font-size:12px;color:var(--color-text-success);">${v}</span>`;
+  if(row.t==="err")return`<span style="font-family:var(--font-mono);font-size:12px;color:var(--color-text-danger);">${v}</span>`;
+  if(row.t==="hi")return`<span style="font-family:var(--font-mono);font-size:13px;font-weight:500;color:var(--color-text-success);">${v}</span>`;
+  if(row.t==="badge")return`<span style="font-size:11px;padding:2px 8px;border-radius:100px;background:var(--color-background-info);color:var(--color-text-info);">${v}</span>`;
+  if(row.t==="lnk")return`<a href="https://${esc(row.v)}" target="_blank" style="font-family:var(--font-mono);font-size:12px;color:var(--color-text-info);text-decoration:none;">${v} ↗</a>`;
+  if(row.t==="bar"){const pct=Math.min(100,Math.max(0,row.pct||0));const bc=pct>90?"#E24B4A":pct>70?"#EF9F27":pc;return`<div style="text-align:right;"><span style="font-family:var(--font-mono);font-size:12px;">${v}</span><div style="background:var(--color-background-secondary);border-radius:3px;height:3px;margin-top:4px;width:80px;overflow:hidden;"><div style="height:100%;width:${pct}%;background:${bc};"></div></div></div>`;}
+  return`<span style="font-family:var(--font-mono);font-size:12px;color:var(--color-text-primary);word-break:break-all;max-width:220px;text-align:right;display:inline-block;">${v}</span>`;
+}
+
+function renderMN(){
+  const p=PROVIDERS.find(x=>x.id===sel);
+  const res=results[p.id];
+  const isL=loading.has(p.id);
+  const saved=apiKeys[p.id]||"";
+  const shown=showK[p.id];
+  let bot="";
+  if(isL){bot=`<div style="display:flex;align-items:center;gap:8px;color:var(--color-text-secondary);font-size:13px;padding:1rem 0;"><span class="ack-spin"></span> Checking ${esc(p.name)}...</div>`;}
+  else if(res){
+    if(res.error){bot=`<div style="margin-top:.75rem;background:var(--color-background-danger);border:0.5px solid var(--color-border-danger);border-radius:var(--border-radius-md);padding:12px;font-size:13px;color:var(--color-text-danger);line-height:1.55;">${esc(res.error)}</div>`;}
+    else{
+      bot=`<div style="margin-top:.75rem;border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);overflow:hidden;">`;
+      res.data.forEach((row,i)=>{
+        const last=i===res.data.length-1;
+        bot+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;${last?"":"border-bottom:0.5px solid var(--color-border-tertiary);"}"><span style="font-size:13px;color:var(--color-text-secondary);white-space:nowrap;padding-right:.75rem;">${esc(row.k)}</span>${vHtml(row,p.color)}</div>`;
+      });
+      bot+=`</div>`;
+    }
+  }
+  document.getElementById("ack-mn").innerHTML=`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:.6rem;">
+      <span style="width:9px;height:9px;border-radius:50%;background:${p.color};flex-shrink:0;display:inline-block;"></span>
+      <span style="font-size:15px;font-weight:500;color:var(--color-text-primary);">${esc(p.name)}</span>
+      <span style="font-size:11px;color:var(--color-text-tertiary);background:var(--color-background-secondary);padding:2px 7px;border-radius:100px;">${esc(p.cat)}</span>
+    </div>
+    <p style="font-size:13px;color:var(--color-text-secondary);margin:0 0 .75rem;line-height:1.5;">${esc(p.note)}</p>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <input type="${shown?"text":"password"}" id="ack-inp" placeholder="Paste API key here..." value="${esc(saved)}" style="flex:1;font-family:var(--font-mono);font-size:12px;" onkeydown="if(event.key==='Enter'){apiKeys['${p.id}']=this.value;doCheck('${p.id}');}"/>
+      <button onclick="toggleSh('${p.id}')" style="padding:0 10px;font-size:12px;flex-shrink:0;min-width:46px;">${shown?"Hide":"Show"}</button>
+      <button onclick="apiKeys['${p.id}']=document.getElementById('ack-inp').value;doCheck('${p.id}');" ${isL?"disabled":""} style="padding:0 14px;flex-shrink:0;border:0.5px solid ${p.color};color:${p.color};background:transparent;border-radius:var(--border-radius-md);height:36px;cursor:pointer;font-size:13px;font-weight:500;">Check</button>
+    </div>
+    ${bot}
+  `;
+}
+
+function selP(id){const inp=document.getElementById("ack-inp");if(inp)apiKeys[sel]=inp.value;sel=id;renderSB();renderMN();}
+function toggleSh(id){const inp=document.getElementById("ack-inp");if(inp)apiKeys[id]=inp.value;showK[id]=!showK[id];renderMN();}
+
+async function doCheck(id){
+  const p=PROVIDERS.find(x=>x.id===id);
+  const key=(apiKeys[id]||"").trim();
+  if(!key){
+    const inp=document.getElementById("ack-inp");
+    if(inp){inp.style.outline="2px solid #E24B4A";setTimeout(()=>inp.style.outline="",1500);}
+    return;
+  }
+  loading.add(id);results[id]=null;renderSB();renderMN();
+  try{
+    const data=await p.run(key);
+    results[id]={data};
+  }catch(err){
+    let msg=err.message||"Unknown error";
+    if(msg==="Failed to fetch"||err.name==="TypeError"||msg.includes("NetworkError")){msg="Could not reach "+p.name+" — likely a CORS restriction (the browser is blocked from calling this API directly). Your key may still be valid. Try checking their dashboard instead.";}
+    else if(msg.includes("401"))msg="Invalid API key — please double-check it and try again.";
+    else if(msg.includes("403"))msg="Access forbidden — your key may lack the required permissions for this endpoint.";
+    else if(msg.includes("429"))msg="Rate limited — too many requests. Wait a moment and retry.";
+    else if(msg.includes("500"))msg="Server error from "+p.name+" — this is on their end. Try again shortly.";
+    results[id]={error:msg};
+  }
+  loading.delete(id);renderSB();renderMN();
+}
+
+renderSB();renderMN();
+</script>
